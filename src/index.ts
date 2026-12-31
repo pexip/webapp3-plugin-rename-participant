@@ -8,6 +8,26 @@ import {
 } from '@pexip/plugin-api'
 import { i18next, initI18n } from './i18n'
 import { RenameForm } from './forms'
+import { logger } from './logger'
+
+const {
+  VITE_PLUGIN_NAME: pluginName,
+  VITE_PLUGIN_VERSION: pluginVersion,
+  VITE_GIT_HASH: gitHash,
+  VITE_BUILD_DATE: buildDate
+} = import.meta.env
+
+const [majorVersion] = pluginVersion.split('.')
+const version = Number(majorVersion)
+
+logger.info(
+  `Webapp3 plugin ${pluginName} v${pluginVersion} (${gitHash}, ${buildDate})`
+)
+
+const plugin = await registerPlugin({
+  id: pluginName,
+  version
+})
 
 // The participant action button
 let renameAction: Button<'participantActions'> | null = null
@@ -20,13 +40,6 @@ let userParticipant: InfinityParticipant | null = null
 
 // Initialize i18n before using it
 await initI18n()
-
-// Register the plugin
-const version = 1
-const plugin = await registerPlugin({
-  id: 'webapp3-rename-participant-plugin',
-  version
-})
 
 plugin.events.languageSelect.add(async (language) => {
   await i18next.changeLanguage(language)
@@ -68,7 +81,7 @@ const applySetup = async (): Promise<void> => {
       const input = await plugin.ui.showForm(RenameForm(clickedParticipantName))
       const { name } = input
 
-      if (name !== undefined && name !== '') {
+      if (name !== '') {
         await plugin.conference.setTextOverlay({
           participantUuid: clickedParticipant.participantUuid,
           text: name
