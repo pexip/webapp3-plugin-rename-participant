@@ -8,9 +8,30 @@ import {
 } from '@pexip/plugin-api'
 import { i18next, initI18n } from './i18n'
 import { RenameForm } from './forms'
+import { logger } from './logger'
 
-// The participant action button
-let renameAction: Button<'participantActions'> | null = null
+const {
+  VITE_PLUGIN_NAME: pluginName,
+  VITE_PLUGIN_VERSION: pluginVersion,
+  VITE_GIT_HASH: gitHash,
+  VITE_BUILD_DATE: buildDate
+} = import.meta.env
+
+const [majorVersion] = pluginVersion.split('.')
+const version = Number(majorVersion)
+
+logger.info(
+  `Webapp3 plugin ${pluginName} v${pluginVersion} (${gitHash}, ${buildDate})`
+)
+
+const plugin = await registerPlugin({
+  id: pluginName,
+  version
+})
+
+// The participant action button. The promise is stored, instead of the button,
+// so that concurrent setups never add the button twice
+let renameAction: Promise<Button<'participantActions'>> | null = null
 
 // The list of participants in the conference
 let participantsList: InfinityParticipant[] = []
@@ -21,16 +42,10 @@ let userParticipant: InfinityParticipant | null = null
 // Initialize i18n before using it
 await initI18n()
 
-// Register the plugin
-const version = 1
-const plugin = await registerPlugin({
-  id: 'webapp3-rename-participant-plugin',
-  version
-})
-
 plugin.events.languageSelect.add(async (language) => {
   await i18next.changeLanguage(language)
-  await renameAction?.update(getSetup())
+  const button = await renameAction
+  await button?.update(getSetup())
 })
 
 // SSO authenticated participants are not allowed to rename
@@ -47,16 +62,10 @@ const getSetup = (): ParticipantActionButtonPayload => ({
   participantIDs: getMatchingParticipants()
 })
 
-// Apply the setup object to the participant action
-const applySetup = async (): Promise<void> => {
-  // If the current user is not a chair, do not show the action
-  if (userParticipant?.role !== 'chair') {
-    return
-  }
-
-  if (renameAction === null) {
+// Add the participant action button and handle its clicks
+const createRenameAction = async (): Promise<Button<'participantActions'>> => {
+  try {
     const button = await plugin.ui.addButton(getSetup())
-    renameAction = button
 
     button.onClick.add(async (clickedParticipant) => {
       const clickedParticipantName =
@@ -65,7 +74,9 @@ const applySetup = async (): Promise<void> => {
             participant.uuid === clickedParticipant.participantUuid
         )?.overlayText ?? ''
 
-      const input = await plugin.ui.showForm(RenameForm(clickedParticipantName))
+      const input: { name?: string } = await plugin.ui.showForm(
+        RenameForm(clickedParticipantName)
+      )
       const { name } = input
 
       if (name !== undefined && name !== '') {
@@ -75,9 +86,29 @@ const applySetup = async (): Promise<void> => {
         })
       }
     })
+
+    return button
+  } catch (error) {
+    // Allow the next setup to try again
+    renameAction = null
+    throw error
+  }
+}
+
+// Apply the setup object to the participant action
+const applySetup = async (): Promise<void> => {
+  // If the current user is not a chair, do not show the action
+  if (userParticipant?.role !== 'chair') {
+    return
+  }
+
+  if (renameAction === null) {
+    renameAction = createRenameAction()
+    await renameAction
   } else {
     // Synchronize the participant action with the latest participants
-    await renameAction.update(getSetup())
+    const button = await renameAction
+    await button.update(getSetup())
   }
 }
 
@@ -85,8 +116,7 @@ const applySetup = async (): Promise<void> => {
 // activity was replaced by tpye in later versions of the API
 const getActivityType = (
   activity:
-    | { activity: ParticipantActivities }
-    | { type: ParticipantActivities }
+    { activity: ParticipantActivities } | { type: ParticipantActivities }
 ): ParticipantActivities =>
   'activity' in activity ? activity.activity : activity.type
 
