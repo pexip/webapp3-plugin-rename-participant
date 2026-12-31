@@ -74,10 +74,12 @@ const createRenameAction = async (): Promise<Button<'participantActions'>> => {
             participant.uuid === clickedParticipant.participantUuid
         )?.overlayText ?? ''
 
-      const input = await plugin.ui.showForm(RenameForm(clickedParticipantName))
+      const input: { name?: string } = await plugin.ui.showForm(
+        RenameForm(clickedParticipantName)
+      )
       const { name } = input
 
-      if (name !== '') {
+      if (name !== undefined && name !== '') {
         await plugin.conference.setTextOverlay({
           participantUuid: clickedParticipant.participantUuid,
           text: name
