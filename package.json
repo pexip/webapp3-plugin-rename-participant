@@ -13,7 +13,7 @@
   "type": "module",
   "dependencies": {
     "@pexip/plugin-api": "22.4.1",
-    "i18next": "^27.1.4",
+    "i18next": "^27.2.11",
     "i18next-http-backend": "^4.0.10"
   },
   "devDependencies": {
